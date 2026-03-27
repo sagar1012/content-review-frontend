@@ -14,14 +14,16 @@ const REVIEW_TYPES = [
 
 function App() {
   const [content, setContent] = useState('');
-  const [selectedType, setSelectedType] = useState(REVIEW_TYPES[0]);
+  const [selectedTypes, setSelectedTypes] = useState(
+    REVIEW_TYPES.filter(t => t.id !== "custom")
+  );
   const [customPrompt, setCustomPrompt] = useState('');
   const [result, setResult] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [charCount, setCharCount] = useState(0);
-  const resultRef = useRef(null);
+  const resultRef = useRef(null); 
   const abortRef = useRef(null);
 
   useEffect(() => {
@@ -45,10 +47,23 @@ function App() {
     setLoading(true);
     setStreaming(true);
 
-    const systemPrompt = 'You are an expert content reviewer. Provide structured, actionable feedback. Use markdown formatting with clear sections and bullet points. Be specific and constructive.';
-    const userPrompt = selectedType.id === 'custom'
-      ? `${customPrompt}\n\n---\nCONTENT TO REVIEW:\n${content}`
-      : `${selectedType.prompt}\n\n---\nCONTENT TO REVIEW:\n${content}`;
+    const systemPrompt =
+      'You are an expert content reviewer. Provide structured, actionable feedback. Use markdown formatting with clear sections and bullet points. Be specific and constructive.';
+
+    const prompts = selectedTypes.map(t => {
+      if (t.id === "custom") {
+        return customPrompt || "";
+      }
+      return t.prompt;
+    });
+
+    const userPrompt = `
+${prompts.join("\n\n")}
+
+---
+CONTENT TO REVIEW:
+${content}
+`;
 
     try {
       const response = await fetch(`${BACKEND_URL}/api/claude/stream`, {
@@ -134,7 +149,7 @@ function App() {
             <span className="logo-icon">◈</span>
             <span className="logo-text">ReviewAI</span>
           </div>
-          <div className="header-badge"><svg width="13" height="13" viewBox="0 0 100 100" fill="currentColor" style={{marginRight:"6px",verticalAlign:"middle",opacity:0.85}}><ellipse cx="50" cy="52" rx="13" ry="17"/><circle cx="50" cy="32" r="9"/><circle cx="45" cy="30" r="2.2" fill="#0d0d0d"/><circle cx="55" cy="30" r="2.2" fill="#0d0d0d"/><line x1="37" y1="48" x2="10" y2="38" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/><line x1="37" y1="54" x2="8" y2="54" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/><line x1="37" y1="60" x2="12" y2="70" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/><line x1="38" y1="65" x2="18" y2="80" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/><line x1="63" y1="48" x2="90" y2="38" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/><line x1="63" y1="54" x2="92" y2="54" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/><line x1="63" y1="60" x2="88" y2="70" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/><line x1="62" y1="65" x2="82" y2="80" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/><line x1="50" y1="69" x2="50" y2="92" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg>Powered by SK</div>
+          <div className="header-badge"><svg width="13" height="13" viewBox="0 0 100 100" fill="currentColor" style={{ marginRight: "6px", verticalAlign: "middle", opacity: 0.85 }}><ellipse cx="50" cy="52" rx="13" ry="17" /><circle cx="50" cy="32" r="9" /><circle cx="45" cy="30" r="2.2" fill="#0d0d0d" /><circle cx="55" cy="30" r="2.2" fill="#0d0d0d" /><line x1="37" y1="48" x2="10" y2="38" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /><line x1="37" y1="54" x2="8" y2="54" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /><line x1="37" y1="60" x2="12" y2="70" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /><line x1="38" y1="65" x2="18" y2="80" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /><line x1="63" y1="48" x2="90" y2="38" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /><line x1="63" y1="54" x2="92" y2="54" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /><line x1="63" y1="60" x2="88" y2="70" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /><line x1="62" y1="65" x2="82" y2="80" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /><line x1="50" y1="69" x2="50" y2="92" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>Powered by SK</div>
         </div>
       </header>
 
@@ -166,8 +181,32 @@ function App() {
                 {REVIEW_TYPES.map(type => (
                   <button
                     key={type.id}
-                    className={`type-btn ${selectedType.id === type.id ? 'active' : ''}`}
-                    onClick={() => setSelectedType(type)}
+                    className={`type-btn ${selectedTypes.some(t => t.id === type.id) ? 'active' : ''
+                      }`}
+                    onClick={() => {
+                      setSelectedTypes(prev => {
+                        const exists = prev.find(t => t.id === type.id);
+
+                        // ✅ If custom selected → only custom
+                        if (type.id === "custom") {
+                          if (exists) {
+                            return [];
+                          }
+                          return [type];
+                        }
+
+                        // ✅ If other selected → remove custom
+                        let updated = prev.filter(t => t.id !== "custom");
+
+                        if (exists) {
+                          updated = updated.filter(t => t.id !== type.id);
+                        } else {
+                          updated = [...updated, type];
+                        }
+
+                        return updated;
+                      });
+                    }}
                   >
                     <span className="type-icon">{type.icon}</span>
                     <span className="type-name">{type.label}</span>
@@ -176,7 +215,7 @@ function App() {
               </div>
             </div>
 
-            {selectedType.id === 'custom' && (
+            {selectedTypes.some(t => t.id === "custom") && (
               <div className="custom-prompt-wrap">
                 <textarea
                   className="custom-prompt"
